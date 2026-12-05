@@ -66,6 +66,7 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [note, setNote] = useState(chore.pendingClaim?.note ?? '');
   const [error, setError] = useState<string | null>(null);
+  const [confirmClearClaim, setConfirmClearClaim] = useState(false);
 
   const selectedChild = children.find((c) => c.id === selectedChildId) ?? currentChild;
   const selectedParent = parents.find((p) => p.id === selectedParentId) ?? parents[0];
@@ -75,6 +76,7 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
     setMode(next);
     setPassword('');
     setError(null);
+    setConfirmClearClaim(false);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -123,9 +125,15 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
     setError(null);
     if (!selectedParent) return;
     if (!verifyPassword(password, selectedParent.passwordHash)) {
+      setConfirmClearClaim(false);
       setError(`Enter ${selectedParent.name}'s parent password above to clear this claim.`);
       return;
     }
+    if (!confirmClearClaim) {
+      setConfirmClearClaim(true);
+      return;
+    }
+    setConfirmClearClaim(false);
     onParentRejectClaim(chore.id);
   };
 
@@ -245,6 +253,7 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
                         onClick={() => {
                           setSelectedParentId(parent.id);
                           setError(null);
+                          setConfirmClearClaim(false);
                         }}
                         className={`flex items-center gap-2.5 px-3.5 py-2 rounded-xl border transition-all min-h-[44px] ${
                           isSelected
@@ -278,6 +287,7 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
                   onChange={(e) => {
                     setPassword(e.target.value);
                     setError(null);
+                    setConfirmClearClaim(false);
                   }}
                   placeholder={
                     mode === 'child'
@@ -358,9 +368,15 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
                   <button
                     type="button"
                     onClick={handleRejectClaim}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-700 hover:text-red-900 py-2 px-2.5 rounded-lg hover:bg-red-50 transition-colors min-h-[40px]"
+                    className={`inline-flex items-center gap-1.5 text-xs font-semibold py-2 px-2.5 rounded-lg transition-colors min-h-[40px] ${
+                      confirmClearClaim
+                        ? 'bg-red-600 text-white hover:bg-red-700'
+                        : 'text-red-700 hover:text-red-900 hover:bg-red-50'
+                    }`}
                   >
-                    Not Done Yet — Clear Claim
+                    {confirmClearClaim
+                      ? 'Are you sure? Click to Clear Claim'
+                      : 'Not Done Yet — Clear Claim'}
                   </button>
                 )}
               </div>

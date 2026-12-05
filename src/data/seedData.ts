@@ -14,15 +14,11 @@ export const STARTER_AVATARS = {
   daniel: danielAvatar,
 };
 
-function hoursAgoIso(hours: number): string {
-  return new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
-}
-
 export function createInitialAppData(): AppData {
   const now = new Date().toISOString();
 
   return {
-    version: 2,
+    version: 3,
     familyName: 'Family Chore Board',
     lastSavedAt: now,
     hasDismissedWelcomeHint: false,
@@ -79,11 +75,11 @@ export function createInitialAppData(): AppData {
         icon: 'dishwasher',
         color: 'blue',
         participantIds: ['child-james', 'child-zoe', 'child-daniel'],
-        currentTurnIndex: 1, // James went last -> Zoe's turn now
+        currentTurnIndex: 0,
         pendingClaim: null,
-        lastCompletedAt: hoursAgoIso(14),
-        lastCompletedById: 'child-james',
-        lastVerifiedById: 'parent-mom',
+        lastCompletedAt: null,
+        lastCompletedById: null,
+        lastVerifiedById: null,
       },
       {
         id: 'chore-trash',
@@ -92,11 +88,11 @@ export function createInitialAppData(): AppData {
         icon: 'trash',
         color: 'emerald',
         participantIds: ['child-james', 'child-zoe', 'child-daniel'],
-        currentTurnIndex: 2, // Zoe went last -> Daniel's turn now
+        currentTurnIndex: 0,
         pendingClaim: null,
-        lastCompletedAt: hoursAgoIso(28),
-        lastCompletedById: 'child-zoe',
-        lastVerifiedById: 'parent-dad',
+        lastCompletedAt: null,
+        lastCompletedById: null,
+        lastVerifiedById: null,
       },
       {
         id: 'chore-table',
@@ -105,64 +101,13 @@ export function createInitialAppData(): AppData {
         icon: 'table',
         color: 'violet',
         participantIds: ['child-james', 'child-zoe', 'child-daniel'],
-        currentTurnIndex: 0, // Daniel went last -> James's turn now
+        currentTurnIndex: 0,
         pendingClaim: null,
-        lastCompletedAt: hoursAgoIso(19),
-        lastCompletedById: 'child-daniel',
-        lastVerifiedById: 'parent-mom',
+        lastCompletedAt: null,
+        lastCompletedById: null,
+        lastVerifiedById: null,
       },
     ],
-    logs: [
-      {
-        id: 'log-1',
-        choreId: 'chore-dishwasher',
-        choreTitle: 'Empty the Dishwasher',
-        childId: 'child-james',
-        childName: 'James',
-        verifiedById: 'parent-mom',
-        verifiedByName: 'Mom',
-        completedAt: hoursAgoIso(14),
-      },
-      {
-        id: 'log-2',
-        choreId: 'chore-table',
-        choreTitle: 'Clear & Wipe Kitchen Table',
-        childId: 'child-daniel',
-        childName: 'Daniel',
-        verifiedById: 'parent-mom',
-        verifiedByName: 'Mom',
-        completedAt: hoursAgoIso(19),
-      },
-      {
-        id: 'log-3',
-        choreId: 'chore-trash',
-        choreTitle: 'Take Out Bins & Recycling',
-        childId: 'child-zoe',
-        childName: 'Zoe',
-        verifiedById: 'parent-dad',
-        verifiedByName: 'Dad',
-        completedAt: hoursAgoIso(28),
-      },
-      {
-        id: 'log-4',
-        choreId: 'chore-dishwasher',
-        choreTitle: 'Empty the Dishwasher',
-        childId: 'child-daniel',
-        childName: 'Daniel',
-        verifiedById: 'parent-dad',
-        verifiedByName: 'Dad',
-        completedAt: hoursAgoIso(42),
-      },
-      {
-        id: 'log-5',
-        choreId: 'chore-dishwasher',
-        choreTitle: 'Empty the Dishwasher',
-        childId: 'child-zoe',
-        childName: 'Zoe',
-        verifiedById: 'parent-mom',
-        verifiedByName: 'Mom',
-        completedAt: hoursAgoIso(61),
-      },
-    ],
+    logs: [],
   };
 }

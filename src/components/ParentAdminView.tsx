@@ -43,6 +43,7 @@ import {
   MemberAvatar,
   getChoreColorTheme,
 } from './ChoreIcon';
+import { ConfirmDialog } from './ConfirmDialog';
 import { PWAInstallButton } from './PWAControls';
 
 interface ParentAdminViewProps {
@@ -57,6 +58,13 @@ interface ParentAdminViewProps {
 }
 
 type AdminSubTab = 'metrics' | 'chores' | 'family';
+
+interface PendingConfirmation {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+}
 
 const ACCENT_CHOICES = [
   '#2563EB', // Cobalt Blue
@@ -87,6 +95,11 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
 
   const [subTab, setSubTab] = useState<AdminSubTab>('metrics');
   const [saveBanner, setSaveBanner] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmation | null>(null);
+
+  // Form refs for auto-scrolling to top when Edit is clicked
+  const choreFormRef = useRef<HTMLFormElement>(null);
+  const memberFormRef = useRef<HTMLFormElement>(null);
 
   // Add/Edit Chore state
   const [choreTitle, setChoreTitle] = useState('');
@@ -120,7 +133,14 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
     window.setTimeout(() => setSaveBanner(null), 3500);
   };
 
-  // Fairness & Activity Metrics
+  const scrollToFormTop = (ref: React.RefObject<HTMLFormElement | null>) => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.setTimeout(() => {
+      ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  // Fairness & Activity Metrics (derived strictly from real verified logs)
   const metrics = useMemo(() => {
     const childMetrics = children.map((child) => {
       const childLogs = data.logs.filter((l) => l.childId === child.id);
@@ -327,15 +347,24 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
     setChoreIcon(chore.icon);
     setChoreColor(chore.color ?? 'blue');
     setChoreParticipants(chore.participantIds);
+    scrollToFormTop(choreFormRef);
   };
 
-  const handleDeleteChore = (choreId: string) => {
-    onUpdateData((prev) => ({
-      ...prev,
-      chores: prev.chores.filter((c) => c.id !== choreId),
-    }));
-    if (editingChoreId === choreId) resetChoreForm();
-    flashBanner('Chore removed.');
+  const requestDeleteChore = (chore: ChoreTask) => {
+    setPendingConfirm({
+      title: 'Delete Chore?',
+      message: `Are you sure you want to delete "${chore.title}" from the chore rotation? Existing verified history entries will stay in the log.`,
+      confirmLabel: 'Yes, Delete Chore',
+      onConfirm: () => {
+        onUpdateData((prev) => ({
+          ...prev,
+          chores: prev.chores.filter((c) => c.id !== chore.id),
+        }));
+        if (editingChoreId === chore.id) resetChoreForm();
+        setPendingConfirm(null);
+        flashBanner('Chore deleted.');
+      },
+    });
   };
 
   const handleSetChoreTurn = (choreId: string, newIndex: number) => {
@@ -354,6 +383,18 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
     const copy = [...choreParticipants];
     [copy[index], copy[target]] = [copy[target], copy[index]];
     setChoreParticipants(copy);
+  };
+
+  const requestRemoveParticipantFromChore = (cid: string, childName: string) => {
+    setPendingConfirm({
+      title: 'Remove from Rotation?',
+      message: `Are you sure you want to remove ${childName} from this chore's turn rotation?`,
+      confirmLabel: 'Yes, Remove',
+      onConfirm: () => {
+        setChoreParticipants((prev) => prev.filter((id) => id !== cid));
+        setPendingConfirm(null);
+      },
+    });
   };
 
   // --- Member Handlers ---
@@ -448,6 +489,7 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
     setMemberPhoto(member.photoDataUrl);
     setMemberAccent(member.accentColor);
     setMemberError(null);
+    scrollToFormTop(memberFormRef);
   };
 
   const handleQuickPasswordSave = (e: React.FormEvent, member: FamilyMember) => {
@@ -467,27 +509,49 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
     flashBanner(`Password updated for ${member.name}.`);
   };
 
-  const handleRemoveMember = (member: FamilyMember) => {
+  const requestRemoveMember = (member: FamilyMember) => {
     if (member.role === 'parent' && parents.length <= 1) {
       setMemberError('At least one parent account must remain.');
       return;
     }
-    onUpdateData((prev) => ({
-      ...prev,
-      members: prev.members.filter((m) => m.id !== member.id),
-      chores: prev.chores.map((c) => {
-        const nextIds = c.participantIds.filter((id) => id !== member.id);
-        return {
-          ...c,
-          participantIds: nextIds,
-          currentTurnIndex: nextIds.length > 0 ? c.currentTurnIndex % nextIds.length : 0,
-          pendingClaim: c.pendingClaim?.childId === member.id ? null : c.pendingClaim,
-        };
-      }),
-    }));
-    if (editingMemberId === member.id) resetMemberForm();
-    if (passwordTargetId === member.id) setPasswordTargetId(null);
-    flashBanner(`Removed ${member.name}.`);
+    setPendingConfirm({
+      title: `Remove ${member.name}?`,
+      message: `Are you sure you want to remove ${member.name} from the family board? They will be removed from all chore rotations.`,
+      confirmLabel: `Yes, Remove ${member.name}`,
+      onConfirm: () => {
+        onUpdateData((prev) => ({
+          ...prev,
+          members: prev.members.filter((m) => m.id !== member.id),
+          chores: prev.chores.map((c) => {
+            const nextIds = c.participantIds.filter((id) => id !== member.id);
+            return {
+              ...c,
+              participantIds: nextIds,
+              currentTurnIndex: nextIds.length > 0 ? c.currentTurnIndex % nextIds.length : 0,
+              pendingClaim: c.pendingClaim?.childId === member.id ? null : c.pendingClaim,
+            };
+          }),
+        }));
+        if (editingMemberId === member.id) resetMemberForm();
+        if (passwordTargetId === member.id) setPasswordTargetId(null);
+        setPendingConfirm(null);
+        flashBanner(`Removed ${member.name}.`);
+      },
+    });
+  };
+
+  const requestResetDemo = () => {
+    setPendingConfirm({
+      title: 'Reset All Data?',
+      message:
+        'Are you sure you want to reset all chores, family members, photos, and verified history back to the clean starter board?',
+      confirmLabel: 'Yes, Reset Everything',
+      onConfirm: () => {
+        onResetDemo();
+        setPendingConfirm(null);
+        flashBanner('Reset to clean starter board.');
+      },
+    });
   };
 
   const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -506,6 +570,7 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
 
   const renderMemberRow = (m: FamilyMember, isParentRow: boolean) => {
     const isEditingPw = passwordTargetId === m.id;
+    const isBeingEdited = editingMemberId === m.id;
     const subtitle = isParentRow
       ? 'Parent Administrator'
       : formatDobAndAge(m.dob) ?? 'Child participant';
@@ -545,14 +610,18 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
             <button
               type="button"
               onClick={() => handleEditMember(m)}
-              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 min-h-[36px]"
+              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold min-h-[36px] transition-colors ${
+                isBeingEdited
+                  ? 'border-blue-600 bg-blue-50 text-blue-700'
+                  : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
             >
               Edit / Photo
             </button>
             {(!isParentRow || parents.length > 1) && (
               <button
                 type="button"
-                onClick={() => handleRemoveMember(m)}
+                onClick={() => requestRemoveMember(m)}
                 className="rounded-lg p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 min-h-[36px] min-w-[36px] flex items-center justify-center"
                 aria-label={`Remove ${m.name}`}
               >
@@ -688,106 +757,120 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
       {/* 1. Performance & Fairness Metrics */}
       {subTab === 'metrics' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="rounded-3xl bg-white border border-slate-200 p-6">
-              <h2 className="text-lg font-bold text-slate-900">Turns Completed Per Child</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Total parent-verified completions logged
+          {data.logs.length === 0 ? (
+            <div className="rounded-3xl bg-white border border-slate-200 p-10 text-center">
+              <BarChart3 className="w-10 h-10 text-slate-300 mx-auto" />
+              <h2 className="mt-3 text-lg font-bold text-slate-900">
+                No Verified Chores Yet
+              </h2>
+              <p className="mt-1 text-sm text-slate-600 max-w-md mx-auto">
+                Turn counts, 7-day activity, and chore balance comparisons will appear here once parents start signing off on completed chores.
               </p>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="rounded-3xl bg-white border border-slate-200 p-6">
+                  <h2 className="text-lg font-bold text-slate-900">Turns Completed Per Child</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Total parent-verified completions logged
+                  </p>
 
-              <div className="mt-5 space-y-4">
-                {metrics.childMetrics.map(({ child, totalCount, lastDone }) => {
-                  const pct = Math.round((totalCount / metrics.maxCompleted) * 100);
-                  return (
-                    <div key={child.id} className="space-y-1.5">
-                      <div className="flex items-center justify-between text-sm">
-                        <div className="flex items-center gap-2.5">
-                          <MemberAvatar member={child} sizeClass="w-8 h-8" textSizeClass="text-xs" ring />
-                          <span className="font-semibold text-slate-900">{child.name}</span>
+                  <div className="mt-5 space-y-4">
+                    {metrics.childMetrics.map(({ child, totalCount, lastDone }) => {
+                      const pct = Math.round((totalCount / metrics.maxCompleted) * 100);
+                      return (
+                        <div key={child.id} className="space-y-1.5">
+                          <div className="flex items-center justify-between text-sm">
+                            <div className="flex items-center gap-2.5">
+                              <MemberAvatar member={child} sizeClass="w-8 h-8" textSizeClass="text-xs" ring />
+                              <span className="font-semibold text-slate-900">{child.name}</span>
+                            </div>
+                            <span className="text-xs text-slate-600 tabular-nums">
+                              <strong className="text-slate-900">{totalCount}</strong> chores
+                              {lastDone ? ` · Last: ${formatExactDateTime(lastDone)}` : ''}
+                            </span>
+                          </div>
+                          <div className="h-3 w-full rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all"
+                              style={{
+                                width: `${totalCount > 0 ? Math.max(4, pct) : 0}%`,
+                                backgroundColor: child.accentColor,
+                              }}
+                            />
+                          </div>
                         </div>
-                        <span className="text-xs text-slate-600 tabular-nums">
-                          <strong className="text-slate-900">{totalCount}</strong> chores
-                          {lastDone ? ` · Last: ${formatExactDateTime(lastDone)}` : ''}
-                        </span>
-                      </div>
-                      <div className="h-3 w-full rounded-full bg-slate-100 overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all"
-                          style={{
-                            width: `${Math.max(4, pct)}%`,
-                            backgroundColor: child.accentColor,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+                      );
+                    })}
+                  </div>
+                </div>
 
-            <div className="rounded-3xl bg-white border border-slate-200 p-6 flex flex-col justify-between">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">7-Day Activity</h2>
+                <div className="rounded-3xl bg-white border border-slate-200 p-6 flex flex-col justify-between">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900">7-Day Activity</h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Parent sign-offs over the last week
+                    </p>
+                  </div>
+
+                  <div className="mt-6 grid grid-cols-7 gap-2 items-end h-40 pt-4">
+                    {metrics.last7Days.map((day, idx) => {
+                      const barHeightPct = Math.round((day.count / metrics.maxDayCount) * 100);
+                      return (
+                        <div key={idx} className="flex flex-col items-center gap-2 h-full justify-end">
+                          <span className="text-xs font-semibold text-slate-700 tabular-nums">
+                            {day.count}
+                          </span>
+                          <div className="w-full max-w-[36px] flex-1 bg-slate-100 rounded-xl flex items-end overflow-hidden">
+                            <div
+                              className="w-full bg-blue-600 rounded-t-xl transition-all"
+                              style={{ height: `${Math.max(day.count > 0 ? 12 : 0, barHeightPct)}%` }}
+                            />
+                          </div>
+                          <span className="text-xs text-slate-500">{day.label}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-3xl bg-white border border-slate-200 p-6 overflow-x-auto">
+                <h2 className="text-lg font-bold text-slate-900">Turn Balance Breakdown</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Parent sign-offs over the last week
+                  How many times each child completed each rotating chore
                 </p>
-              </div>
-
-              <div className="mt-6 grid grid-cols-7 gap-2 items-end h-40 pt-4">
-                {metrics.last7Days.map((day, idx) => {
-                  const barHeightPct = Math.round((day.count / metrics.maxDayCount) * 100);
-                  return (
-                    <div key={idx} className="flex flex-col items-center gap-2 h-full justify-end">
-                      <span className="text-xs font-semibold text-slate-700 tabular-nums">
-                        {day.count}
-                      </span>
-                      <div className="w-full max-w-[36px] flex-1 bg-slate-100 rounded-xl flex items-end overflow-hidden">
-                        <div
-                          className="w-full bg-blue-600 rounded-t-xl transition-all"
-                          style={{ height: `${Math.max(day.count > 0 ? 12 : 0, barHeightPct)}%` }}
-                        />
-                      </div>
-                      <span className="text-xs text-slate-500">{day.label}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-3xl bg-white border border-slate-200 p-6 overflow-x-auto">
-            <h2 className="text-lg font-bold text-slate-900">Turn Balance Breakdown</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              How many times each child completed each rotating chore
-            </p>
-            <table className="mt-4 w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500">
-                  <th className="py-3 pr-4">Chore</th>
-                  {children.map((c) => (
-                    <th key={c.id} className="py-3 px-4 text-right">
-                      {c.name}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {data.chores.map((chore) => (
-                  <tr key={chore.id}>
-                    <td className="py-3 pr-4 font-medium text-slate-900">{chore.title}</td>
-                    {metrics.childMetrics.map(({ child, countByChore }) => (
-                      <td
-                        key={child.id}
-                        className="py-3 px-4 text-right font-semibold text-slate-700 tabular-nums"
-                      >
-                        {countByChore.get(chore.title) ?? 0}
-                      </td>
+                <table className="mt-4 w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500">
+                      <th className="py-3 pr-4">Chore</th>
+                      {children.map((c) => (
+                        <th key={c.id} className="py-3 px-4 text-right">
+                          {c.name}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {data.chores.map((chore) => (
+                      <tr key={chore.id}>
+                        <td className="py-3 pr-4 font-medium text-slate-900">{chore.title}</td>
+                        {metrics.childMetrics.map(({ child, countByChore }) => (
+                          <td
+                            key={child.id}
+                            className="py-3 px-4 text-right font-semibold text-slate-700 tabular-nums"
+                          >
+                            {countByChore.get(chore.title) ?? 0}
+                          </td>
+                        ))}
+                      </tr>
                     ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -795,8 +878,9 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
       {subTab === 'chores' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form
+            ref={choreFormRef}
             onSubmit={handleSaveChore}
-            className="lg:col-span-5 rounded-3xl bg-white border border-slate-200 p-6 space-y-4"
+            className="lg:col-span-5 scroll-mt-24 rounded-3xl bg-white border border-slate-200 p-6 space-y-4"
           >
             <h2 className="text-lg font-bold text-slate-900">
               {editingChoreId ? 'Edit Rotating Chore' : 'Add Rotating Chore'}
@@ -900,9 +984,7 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
-                            setChoreParticipants((prev) => prev.filter((id) => id !== cid))
-                          }
+                          onClick={() => requestRemoveParticipantFromChore(cid, child.name)}
                           className="px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 rounded-lg"
                         >
                           Remove
@@ -976,13 +1058,17 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleEditChore(chore)}
-                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 min-h-[36px]"
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold min-h-[36px] transition-colors ${
+                          editingChoreId === chore.id
+                            ? 'border-blue-600 bg-blue-50 text-blue-700'
+                            : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
                       >
                         Edit
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDeleteChore(chore.id)}
+                        onClick={() => requestDeleteChore(chore)}
                         aria-label={`Delete ${chore.title}`}
                         className="rounded-lg p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 min-h-[36px] min-w-[36px] flex items-center justify-center"
                       >
@@ -1026,11 +1112,14 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <form
+              ref={memberFormRef}
               onSubmit={handleSaveMember}
-              className="lg:col-span-5 rounded-3xl bg-white border border-slate-200 p-6 space-y-4"
+              className={`lg:col-span-5 scroll-mt-24 rounded-3xl bg-white border p-6 space-y-4 transition-colors ${
+                editingMemberId ? 'border-blue-400 ring-2 ring-blue-500/10' : 'border-slate-200'
+              }`}
             >
               <h2 className="text-lg font-bold text-slate-900">
-                {editingMemberId ? 'Edit Family Member' : 'Add Family Member'}
+                {editingMemberId ? `Editing: ${memberName}` : 'Add Family Member'}
               </h2>
 
               <div className="flex items-center gap-4">
@@ -1263,10 +1352,7 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
 
               <button
                 type="button"
-                onClick={() => {
-                  onResetDemo();
-                  flashBanner('Reset to starter family board.');
-                }}
+                onClick={requestResetDemo}
                 className="inline-flex items-center gap-2 text-xs font-semibold text-red-700 hover:text-red-900 py-2.5"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -1275,6 +1361,16 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {pendingConfirm && (
+        <ConfirmDialog
+          title={pendingConfirm.title}
+          message={pendingConfirm.message}
+          confirmLabel={pendingConfirm.confirmLabel}
+          onConfirm={pendingConfirm.onConfirm}
+          onCancel={() => setPendingConfirm(null)}
+        />
       )}
     </div>
   );

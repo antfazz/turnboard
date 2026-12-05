@@ -1,7 +1,7 @@
 import { AppData, ChoreLogEntry } from '../types';
 import { createInitialAppData } from '../data/seedData';
 
-const STORAGE_KEY = 'turnboard_family_data_v2';
+const STORAGE_KEY = 'turnboard_family_data_v3';
 
 export function loadAppData(): AppData {
   try {
