@@ -1,12 +1,17 @@
 import { AppData } from '../types';
 import { hashPassword } from '../utils/crypto';
+import momAvatar from '../assets/images/avatar_parent_mom_1796461732631.jpg';
+import dadAvatar from '../assets/images/avatar_parent_dad_1796461731780.jpg';
+import jamesAvatar from '../assets/images/avatar_child_leo_1796461731436.jpg';
+import zoeAvatar from '../assets/images/avatar_child_maya_1796461731748.jpg';
+import danielAvatar from '../assets/images/avatar_child_sam_1796461732413.jpg';
 
 export const STARTER_AVATARS = {
-  mom: '/src/assets/images/avatar_parent_mom_1796461732631.jpg',
-  dad: '/src/assets/images/avatar_parent_dad_1796461731780.jpg',
-  james: '/src/assets/images/avatar_child_leo_1796461731436.jpg',
-  zoe: '/src/assets/images/avatar_child_maya_1796461731748.jpg',
-  daniel: '/src/assets/images/avatar_child_sam_1796461732413.jpg',
+  mom: momAvatar,
+  dad: dadAvatar,
+  james: jamesAvatar,
+  zoe: zoeAvatar,
+  daniel: danielAvatar,
 };
 
 function hoursAgoIso(hours: number): string {
