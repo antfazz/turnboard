@@ -97,7 +97,7 @@ export function hashPassword(password: string): string {
   return sha256Hex(`${APP_SALT}:${password.trim()}`);
 }
 
-export function verifyPassword(input: string, storedHash: string): boolean {
-  if (!input.trim()) return false;
+export function verifyPassword(input: string, storedHash?: string): boolean {
+  if (!input.trim() || !storedHash) return false;
   return hashPassword(input) === storedHash;
 }

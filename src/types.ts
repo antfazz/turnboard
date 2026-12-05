@@ -17,7 +17,7 @@ export interface FamilyMember {
   dob?: string; // YYYY-MM-DD
   photoDataUrl: string;
   accentColor: string; // Hex color used for member color identity
-  passwordHash: string;
+  passwordHash?: string;
 }
 
 export interface PendingClaim {

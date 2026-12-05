@@ -5,7 +5,6 @@ import {
   Download,
   KeyRound,
   Lock,
-  LogOut,
   Plus,
   RotateCcw,
   Save,
@@ -51,7 +50,6 @@ interface ParentAdminViewProps {
   isUnlocked: boolean;
   unlockedParent: FamilyMember | null;
   onUnlock: (parent: FamilyMember) => void;
-  onLock: () => void;
   onUpdateData: (updater: (prev: AppData) => AppData) => void;
   onForceSave: () => void;
   onResetDemo: () => void;
@@ -80,7 +78,6 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
   isUnlocked,
   unlockedParent,
   onUnlock,
-  onLock,
   onUpdateData,
   onForceSave,
   onResetDemo,
@@ -204,7 +201,7 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
           </div>
           <h1 className="mt-4 text-2xl font-bold text-slate-900">Parent Admin Login</h1>
           <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">
-            Select a parent profile and enter your private password to manage chores, family photos, passwords, and metrics.
+            Select a parent profile and enter your password to manage chores, family photos, parent passwords, and backups.
           </p>
 
           <form onSubmit={handleUnlockSubmit} className="mt-6 space-y-4">
@@ -429,8 +426,8 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
       setMemberError('Please enter a name.');
       return;
     }
-    if (!editingMemberId && !memberPassword.trim()) {
-      setMemberError('Please set a private password for this family member.');
+    if (memberRole === 'parent' && !editingMemberId && !memberPassword.trim()) {
+      setMemberError('Please set a private password for this parent administrator.');
       return;
     }
 
@@ -446,9 +443,12 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
                 dob: memberRole === 'child' ? memberDob || undefined : undefined,
                 photoDataUrl: memberPhoto || m.photoDataUrl,
                 accentColor: memberAccent,
-                passwordHash: memberPassword.trim()
-                  ? hashPassword(memberPassword)
-                  : m.passwordHash,
+                passwordHash:
+                  memberRole === 'parent'
+                    ? memberPassword.trim()
+                      ? hashPassword(memberPassword)
+                      : m.passwordHash
+                    : undefined,
               }
             : m
         ),
@@ -462,7 +462,7 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
         dob: memberRole === 'child' ? memberDob || undefined : undefined,
         photoDataUrl: memberPhoto,
         accentColor: memberAccent,
-        passwordHash: hashPassword(memberPassword),
+        passwordHash: memberRole === 'parent' ? hashPassword(memberPassword) : undefined,
       };
       onUpdateData((prev) => ({
         ...prev,
@@ -586,27 +586,29 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                if (isEditingPw) {
-                  setPasswordTargetId(null);
-                  setQuickNewPassword('');
-                } else {
-                  setPasswordTargetId(m.id);
-                  setQuickNewPassword('');
-                  setShowQuickPassword(false);
-                }
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold min-h-[36px] transition-colors ${
-                isEditingPw
-                  ? 'border-blue-600 bg-blue-50 text-blue-700'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              Password
-            </button>
+            {isParentRow && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (isEditingPw) {
+                    setPasswordTargetId(null);
+                    setQuickNewPassword('');
+                  } else {
+                    setPasswordTargetId(m.id);
+                    setQuickNewPassword('');
+                    setShowQuickPassword(false);
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold min-h-[36px] transition-colors ${
+                  isEditingPw
+                    ? 'border-blue-600 bg-blue-50 text-blue-700'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                Password
+              </button>
+            )}
             <button
               type="button"
               onClick={() => handleEditMember(m)}
@@ -631,7 +633,7 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
           </div>
         </div>
 
-        {isEditingPw && (
+        {isParentRow && isEditingPw && (
           <form
             onSubmit={(e) => handleQuickPasswordSave(e, m)}
             className="rounded-2xl bg-slate-50 border border-slate-200 p-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
@@ -703,14 +705,6 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
           >
             <Save className="w-4 h-4" />
             Save Data
-          </button>
-          <button
-            type="button"
-            onClick={onLock}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 transition-colors min-h-[44px] whitespace-nowrap"
-          >
-            <LogOut className="w-4 h-4" />
-            Log Out Admin
           </button>
         </div>
       </div>
@@ -1193,34 +1187,36 @@ export const ParentAdminView: React.FC<ParentAdminViewProps> = ({
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  {editingMemberId
-                    ? 'New Private Password (leave blank to keep current)'
-                    : 'Private Password'}
-                </label>
-                <div className="relative">
-                  <input
-                    type={showMemberPassword ? 'text' : 'password'}
-                    value={memberPassword}
-                    onChange={(e) => setMemberPassword(e.target.value)}
-                    placeholder={editingMemberId ? 'Unchanged' : 'Enter private password'}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-10 text-sm text-slate-900"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowMemberPassword((v) => !v)}
-                    aria-label={showMemberPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700"
-                  >
-                    {showMemberPassword ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
-                  </button>
+              {memberRole === 'parent' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    {editingMemberId
+                      ? 'New Parent Password (leave blank to keep current)'
+                      : 'Parent Password'}
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showMemberPassword ? 'text' : 'password'}
+                      value={memberPassword}
+                      onChange={(e) => setMemberPassword(e.target.value)}
+                      placeholder={editingMemberId ? 'Unchanged' : 'Enter parent password'}
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-10 text-sm text-slate-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowMemberPassword((v) => !v)}
+                      aria-label={showMemberPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700"
+                    >
+                      {showMemberPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">

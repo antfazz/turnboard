@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, ShieldCheck, UserCheck, Eye, EyeOff, SkipForward, AlertCircle } from 'lucide-react';
 import { ChoreTask, FamilyMember } from '../types';
 import { verifyPassword } from '../utils/crypto';
@@ -8,7 +8,7 @@ interface ChoreActionModalProps {
   chore: ChoreTask;
   members: FamilyMember[];
   initialMode?: 'child' | 'parent';
-  activeUser: FamilyMember | null;
+  unlockedParent: FamilyMember | null;
   onClose: () => void;
   onChildClaim: (choreId: string, childId: string, note: string) => void;
   onParentVerify: (
@@ -21,11 +21,16 @@ interface ChoreActionModalProps {
   onParentSkipTurn: (choreId: string, parentId: string) => void;
 }
 
+interface ViewportBox {
+  top: number;
+  height: number;
+}
+
 export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
   chore,
   members,
   initialMode,
-  activeUser,
+  unlockedParent,
   onClose,
   onChildClaim,
   onParentVerify,
@@ -48,25 +53,51 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
     initialMode ??
     (chore.pendingClaim
       ? 'parent'
-      : activeUser?.role === 'parent'
+      : unlockedParent
         ? 'parent'
         : 'child');
 
   const [mode, setMode] = useState<'child' | 'parent'>(defaultMode);
   const [selectedChildId, setSelectedChildId] = useState<string>(
-    chore.pendingClaim?.childId ??
-      (activeUser?.role === 'child' && participants.some((p) => p.id === activeUser.id)
-        ? activeUser.id
-        : currentChild?.id ?? '')
+    chore.pendingClaim?.childId ?? currentChild?.id ?? ''
   );
   const [selectedParentId, setSelectedParentId] = useState<string>(
-    activeUser?.role === 'parent' ? activeUser.id : parents[0]?.id ?? ''
+    unlockedParent?.id ?? parents[0]?.id ?? ''
   );
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [note, setNote] = useState(chore.pendingClaim?.note ?? '');
   const [error, setError] = useState<string | null>(null);
   const [confirmClearClaim, setConfirmClearClaim] = useState(false);
+
+  // Track visualViewport so iPad/mobile soft keyboards never obscure the action footer
+  const [viewportBox, setViewportBox] = useState<ViewportBox | null>(() => {
+    if (typeof window === 'undefined' || !window.visualViewport) return null;
+    return {
+      top: window.visualViewport.offsetTop,
+      height: window.visualViewport.height,
+    };
+  });
+
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+
+    const syncViewport = () => {
+      setViewportBox({
+        top: vv.offsetTop,
+        height: vv.height,
+      });
+    };
+
+    syncViewport();
+    vv.addEventListener('resize', syncViewport);
+    vv.addEventListener('scroll', syncViewport);
+    return () => {
+      vv.removeEventListener('resize', syncViewport);
+      vv.removeEventListener('scroll', syncViewport);
+    };
+  }, []);
 
   const selectedChild = children.find((c) => c.id === selectedChildId) ?? currentChild;
   const selectedParent = parents.find((p) => p.id === selectedParentId) ?? parents[0];
@@ -86,10 +117,6 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
     if (mode === 'child') {
       if (!selectedChild) {
         setError('Please select who completed the chore.');
-        return;
-      }
-      if (!verifyPassword(password, selectedChild.passwordHash)) {
-        setError(`Incorrect password for ${selectedChild.name}.`);
         return;
       }
       onChildClaim(chore.id, selectedChild.id, note.trim());
@@ -137,28 +164,44 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
     onParentRejectClaim(chore.id);
   };
 
+  const handleFieldFocus = (e: React.FocusEvent<HTMLInputElement>) => {
+    const target = e.currentTarget;
+    window.setTimeout(() => {
+      target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, 150);
+  };
+
+  const overlayStyle: React.CSSProperties | undefined = viewportBox
+    ? {
+        top: `${viewportBox.top}px`,
+        height: `${viewportBox.height}px`,
+      }
+    : undefined;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4"
+      style={overlayStyle}
+      className="fixed left-0 right-0 top-0 bottom-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="chore-modal-title"
     >
-      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-white border border-slate-200 shadow-2xl max-h-[92vh] overflow-y-auto">
-        <div className="w-10 h-1.5 bg-slate-300 rounded-full mx-auto mt-3 sm:hidden" />
+      <div className="w-full sm:max-w-lg max-h-full rounded-t-3xl sm:rounded-3xl bg-white border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+        <div className="w-10 h-1.5 bg-slate-300 rounded-full mx-auto mt-2.5 sm:hidden shrink-0" />
 
-        <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-4 border-b border-slate-100">
-          <div className="flex items-center gap-3.5 min-w-0">
+        {/* Pinned Header */}
+        <div className="flex items-center justify-between gap-4 px-5 sm:px-6 pt-4 pb-3 border-b border-slate-100 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
             <div
-              className={`w-12 h-12 rounded-2xl ${colorTheme.bgSoft} border ${colorTheme.border} ${colorTheme.text} flex items-center justify-center shrink-0`}
+              className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl ${colorTheme.bgSoft} border ${colorTheme.border} ${colorTheme.text} flex items-center justify-center shrink-0`}
             >
-              <ChoreIcon icon={chore.icon} className="w-6 h-6" />
+              <ChoreIcon icon={chore.icon} className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
             <div className="min-w-0">
-              <h2 id="chore-modal-title" className="text-lg font-bold text-slate-900 truncate">
+              <h2 id="chore-modal-title" className="text-base sm:text-lg font-bold text-slate-900 truncate">
                 {chore.title}
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500">
                 {currentChild ? `Current turn: ${currentChild.name}` : 'Rotation ready'}
               </p>
             </div>
@@ -174,12 +217,13 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
           </button>
         </div>
 
-        <div className="p-6">
+        {/* Mode Switcher */}
+        <div className="px-5 sm:px-6 pt-3 shrink-0">
           <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
             <button
               type="button"
               onClick={() => handleModeSwitch('child')}
-              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-semibold transition-colors min-h-[44px] whitespace-nowrap ${
+              className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-sm font-semibold transition-colors min-h-[42px] whitespace-nowrap ${
                 mode === 'child'
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -191,7 +235,7 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
             <button
               type="button"
               onClick={() => handleModeSwitch('parent')}
-              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-semibold transition-colors min-h-[44px] whitespace-nowrap ${
+              className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-sm font-semibold transition-colors min-h-[42px] whitespace-nowrap ${
                 mode === 'parent'
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -201,8 +245,11 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
               Parent Sign-Off
             </button>
           </div>
+        </div>
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+        {/* Form with Scrollable Middle & Sticky Bottom Action Footer */}
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
             <div>
               <label className="block text-sm font-semibold text-slate-800 mb-2">
                 {mode === 'child' ? 'Who finished this chore?' : 'Which child completed this?'}
@@ -219,13 +266,13 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
                         setSelectedChildId(child.id);
                         setError(null);
                       }}
-                      className={`flex flex-col items-center gap-1.5 p-2.5 rounded-2xl border text-center transition-all min-h-[44px] ${
+                      className={`flex flex-col items-center gap-1 p-2 rounded-2xl border text-center transition-all min-h-[44px] ${
                         isSelected
                           ? 'border-blue-600 bg-blue-50/70 ring-2 ring-blue-600/20'
                           : 'border-slate-200 bg-white hover:bg-slate-50'
                       }`}
                     >
-                      <MemberAvatar member={child} sizeClass="w-11 h-11" ring={isSelected} />
+                      <MemberAvatar member={child} sizeClass="w-10 h-10" ring={isSelected} />
                       <span className="text-sm font-semibold text-slate-900 truncate max-w-full">
                         {child.name}
                       </span>
@@ -239,82 +286,74 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
             </div>
 
             {mode === 'parent' && (
-              <div>
-                <label className="block text-sm font-semibold text-slate-800 mb-2">
-                  Signing off as Parent
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {parents.map((parent) => {
-                    const isSelected = parent.id === selectedParentId;
-                    return (
-                      <button
-                        key={parent.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedParentId(parent.id);
-                          setError(null);
-                          setConfirmClearClaim(false);
-                        }}
-                        className={`flex items-center gap-2.5 px-3.5 py-2 rounded-xl border transition-all min-h-[44px] ${
-                          isSelected
-                            ? 'border-blue-600 bg-blue-50/70 text-blue-950 ring-2 ring-blue-600/20'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        <MemberAvatar member={parent} sizeClass="w-8 h-8" textSizeClass="text-xs" />
-                        <span className="text-sm font-semibold">{parent.name}</span>
-                      </button>
-                    );
-                  })}
+              <>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-800 mb-2">
+                    Signing off as Parent
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {parents.map((parent) => {
+                      const isSelected = parent.id === selectedParentId;
+                      return (
+                        <button
+                          key={parent.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedParentId(parent.id);
+                            setError(null);
+                            setConfirmClearClaim(false);
+                          }}
+                          className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all min-h-[42px] ${
+                            isSelected
+                              ? 'border-blue-600 bg-blue-50/70 text-blue-950 ring-2 ring-blue-600/20'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <MemberAvatar member={parent} sizeClass="w-7 h-7" textSizeClass="text-xs" />
+                          <span className="text-sm font-semibold">{parent.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            )}
 
-            <div>
-              <label
-                htmlFor="chore-verify-password"
-                className="block text-sm font-semibold text-slate-800 mb-1.5"
-              >
-                {mode === 'child'
-                  ? `${selectedChild?.name ?? 'Child'}'s Private Password`
-                  : `${selectedParent?.name ?? 'Parent'}'s Private Password`}
-              </label>
-              <div className="relative">
-                <input
-                  id="chore-verify-password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    setError(null);
-                    setConfirmClearClaim(false);
-                  }}
-                  placeholder={
-                    mode === 'child'
-                      ? 'Enter your password'
-                      : 'Enter parent password to sign off'
-                  }
-                  autoComplete="off"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 pr-12 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-400 hover:text-slate-700"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-              <p className="mt-1.5 text-xs text-slate-500">
-                {mode === 'child'
-                  ? 'Logs a pending completion for a parent to verify and advance the turn.'
-                  : `Records digital signature with exact day & time (${new Date().toLocaleTimeString(
-                      [],
-                      { hour: 'numeric', minute: '2-digit' }
-                    )}).`}
-              </p>
-            </div>
+                <div>
+                  <label
+                    htmlFor="chore-verify-password"
+                    className="block text-sm font-semibold text-slate-800 mb-1.5"
+                  >
+                    {selectedParent?.name ?? 'Parent'}&apos;s Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="chore-verify-password"
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onFocus={handleFieldFocus}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        setError(null);
+                        setConfirmClearClaim(false);
+                      }}
+                      placeholder="Enter parent password to sign off"
+                      autoComplete="off"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 pr-12 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-400 hover:text-slate-700"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Records digital signature at {new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
+                  </p>
+                </div>
+              </>
+            )}
 
             <div>
               <label htmlFor="chore-note" className="block text-sm font-semibold text-slate-800 mb-1.5">
@@ -324,11 +363,17 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
                 id="chore-note"
                 type="text"
                 value={note}
+                onFocus={handleFieldFocus}
                 onChange={(e) => setNote(e.target.value)}
                 maxLength={80}
                 placeholder="e.g. Swapped with Zoe for tonight"
                 className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
               />
+              {mode === 'child' && (
+                <p className="mt-1.5 text-xs text-slate-500">
+                  No password needed — alerts a parent to verify and advance the turn.
+                </p>
+              )}
             </div>
 
             {error && (
@@ -340,19 +385,6 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
                 <span>{error}</span>
               </div>
             )}
-
-            <button
-              type="submit"
-              className={`w-full rounded-xl py-3.5 px-4 text-base font-semibold text-white transition-all active:scale-[0.99] min-h-[48px] ${
-                mode === 'parent'
-                  ? 'bg-emerald-600 hover:bg-emerald-700'
-                  : 'bg-blue-600 hover:bg-blue-700'
-              }`}
-            >
-              {mode === 'parent'
-                ? 'Verify & Advance Turn'
-                : 'Submit for Parent Sign-Off'}
-            </button>
 
             {mode === 'parent' && (
               <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
@@ -381,8 +413,24 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
                 )}
               </div>
             )}
-          </form>
-        </div>
+          </div>
+
+          {/* Sticky Bottom Action Bar — always visible above iPad/mobile keyboard */}
+          <div className="shrink-0 px-5 sm:px-6 py-3.5 pb-safe border-t border-slate-100 bg-white">
+            <button
+              type="submit"
+              className={`w-full rounded-xl py-3.5 px-4 text-base font-semibold text-white transition-all active:scale-[0.99] min-h-[48px] ${
+                mode === 'parent'
+                  ? 'bg-emerald-600 hover:bg-emerald-700'
+                  : 'bg-blue-600 hover:bg-blue-700'
+              }`}
+            >
+              {mode === 'parent'
+                ? 'Verify & Advance Turn'
+                : `Submit as ${selectedChild?.name ?? 'Child'} for Sign-Off`}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

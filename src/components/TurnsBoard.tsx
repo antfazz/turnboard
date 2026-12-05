@@ -54,7 +54,7 @@ export const TurnsBoard: React.FC<TurnsBoardProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenChoreModal(chore, 'parent')}
-                    className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
+                    className="animate-signoff-pulse rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
                   >
                     Sign Off
                   </button>
@@ -224,7 +224,7 @@ export const TurnsBoard: React.FC<TurnsBoardProps> = ({
                         <button
                           type="button"
                           onClick={() => onOpenChoreModal(chore, 'parent')}
-                          className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700 active:scale-[0.99] transition-all flex items-center justify-center gap-2 min-h-[48px]"
+                          className="animate-signoff-pulse w-full rounded-xl bg-emerald-700 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-800 active:scale-[0.99] transition-all flex items-center justify-center gap-2 min-h-[48px]"
                         >
                           <CheckCircle2 className="w-4 h-4 shrink-0" />
                           <span>

@@ -11,8 +11,6 @@ import {
   Lock,
   LogOut,
   Shield,
-  ShieldCheck,
-  User,
 } from 'lucide-react';
 import { AppData, AppTab, ChoreLogEntry, ChoreTask, FamilyMember } from './types';
 import { createInitialAppData } from './data/seedData';
@@ -22,14 +20,13 @@ import { HistoryView } from './components/HistoryView';
 import { ParentAdminView } from './components/ParentAdminView';
 import { ChoreActionModal } from './components/ChoreActionModal';
 import { CelebrationOverlay, CelebrationPayload } from './components/CelebrationOverlay';
-import { ProfileSwitchModal } from './components/ProfileSwitchModal';
+import { ParentLoginModal } from './components/ParentLoginModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 import { MemberAvatar } from './components/ChoreIcon';
 
 export default function App() {
   const [data, setData] = useState<AppData>(() => loadAppData());
   const [activeTab, setActiveTab] = useState<AppTab>('turns');
-  const [activeUser, setActiveUser] = useState<FamilyMember | null>(null);
   const [unlockedParent, setUnlockedParent] = useState<FamilyMember | null>(null);
 
   const [modalChoreState, setModalChoreState] = useState<{
@@ -37,7 +34,7 @@ export default function App() {
     initialMode?: 'child' | 'parent';
   } | null>(null);
   const [celebration, setCelebration] = useState<CelebrationPayload | null>(null);
-  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showParentLoginModal, setShowParentLoginModal] = useState(false);
 
   const updateAndPersist = (updater: (prev: AppData) => AppData) => {
     setData((prev) => {
@@ -160,22 +157,17 @@ export default function App() {
 
   const handleLogoutAdmin = () => {
     setUnlockedParent(null);
-    if (activeUser?.role === 'parent') {
-      setActiveUser(null);
-    }
   };
 
   const pendingCount = data.chores.filter((c) => Boolean(c.pendingClaim)).length;
-  const currentActiveUser = activeUser
-    ? data.members.find((m) => m.id === activeUser.id) ?? null
-    : null;
+  const parents = data.members.filter((m) => m.role === 'parent');
   const currentUnlockedParent = unlockedParent
-    ? data.members.find((m) => m.id === unlockedParent.id) ?? null
+    ? data.members.find((m) => m.id === unlockedParent.id && m.role === 'parent') ?? null
     : null;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-100/80 text-slate-900">
-      {/* Three-Zone Top Bar */}
+      {/* Three-Zone Top Bar with Single Parent Admin Login / Log Out Control */}
       <header className="sticky top-0 z-30 h-14 md:h-16 bg-white/95 backdrop-blur-md border-b border-slate-200">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
           <button
@@ -226,32 +218,37 @@ export default function App() {
           </nav>
 
           <div className="shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowProfileModal(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
-            >
-              {currentActiveUser ? (
-                <>
-                  <MemberAvatar
-                    member={currentActiveUser}
-                    sizeClass="w-6 h-6"
-                    textSizeClass="text-[10px]"
-                  />
-                  <span>{currentActiveUser.name}</span>
-                </>
-              ) : (
-                <>
-                  <User className="w-4 h-4 text-slate-500" />
-                  <span>Sign In</span>
-                </>
-              )}
-            </button>
+            {currentUnlockedParent ? (
+              <button
+                type="button"
+                onClick={handleLogoutAdmin}
+                className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs sm:text-sm font-semibold text-emerald-900 hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+              >
+                <MemberAvatar
+                  member={currentUnlockedParent}
+                  sizeClass="w-6 h-6"
+                  textSizeClass="text-[10px]"
+                />
+                <span>{currentUnlockedParent.name}</span>
+                <span className="text-emerald-400" aria-hidden="true">·</span>
+                <LogOut className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                <span>Log Out</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowParentLoginModal(true)}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+              >
+                <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                <span>Parent Login</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
 
-      {/* Workspace Strip: Local Save Status + Quick Admin Mode Login/Logout + PWA Install */}
+      {/* Workspace Strip: Local Save Status + PWA Install */}
       <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 pt-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-xs text-slate-600">
           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -261,31 +258,7 @@ export default function App() {
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {currentUnlockedParent ? (
-            <button
-              type="button"
-              onClick={handleLogoutAdmin}
-              className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-emerald-700" />
-              <span>Admin: {currentUnlockedParent.name}</span>
-              <span className="text-emerald-400" aria-hidden="true">·</span>
-              <LogOut className="w-3.5 h-3.5 shrink-0" />
-              <span>Log Out</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setActiveTab('parent')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
-            >
-              <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-              <span>Admin Login</span>
-            </button>
-          )}
-          <PWAInstallButton variant="compact" />
-        </div>
+        <PWAInstallButton variant="compact" />
       </div>
 
       {/* Main Content */}
@@ -307,11 +280,7 @@ export default function App() {
             data={data}
             isUnlocked={Boolean(currentUnlockedParent)}
             unlockedParent={currentUnlockedParent}
-            onUnlock={(parent) => {
-              setUnlockedParent(parent);
-              setActiveUser(parent);
-            }}
-            onLock={handleLogoutAdmin}
+            onUnlock={(parent) => setUnlockedParent(parent)}
             onUpdateData={updateAndPersist}
             onForceSave={() => updateAndPersist((prev) => prev)}
             onResetDemo={() => {
@@ -360,7 +329,7 @@ export default function App() {
           chore={modalChoreState.chore}
           members={data.members}
           initialMode={modalChoreState.initialMode}
-          activeUser={currentActiveUser}
+          unlockedParent={currentUnlockedParent}
           onClose={() => setModalChoreState(null)}
           onChildClaim={handleChildClaim}
           onParentVerify={handleParentVerify}
@@ -376,26 +345,15 @@ export default function App() {
         />
       )}
 
-      {showProfileModal && (
-        <ProfileSwitchModal
-          members={data.members}
-          activeUser={currentActiveUser}
-          isAdminUnlocked={Boolean(currentUnlockedParent)}
-          onSelectUser={(member) => {
-            setActiveUser(member);
-            if (member.role === 'parent') {
-              setUnlockedParent(member);
-            } else {
-              setUnlockedParent(null);
-            }
-            setShowProfileModal(false);
+      {showParentLoginModal && (
+        <ParentLoginModal
+          parents={parents}
+          onUnlock={(parent) => {
+            setUnlockedParent(parent);
+            setShowParentLoginModal(false);
+            setActiveTab('parent');
           }}
-          onSignOut={() => {
-            setActiveUser(null);
-            setUnlockedParent(null);
-            setShowProfileModal(false);
-          }}
-          onClose={() => setShowProfileModal(false)}
+          onClose={() => setShowParentLoginModal(false)}
         />
       )}
 

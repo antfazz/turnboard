@@ -46,7 +46,6 @@ export function createInitialAppData(): AppData {
         dob: '2012-02-18',
         photoDataUrl: STARTER_AVATARS.james,
         accentColor: '#2563EB',
-        passwordHash: hashPassword('1111'),
       },
       {
         id: 'child-zoe',
@@ -55,7 +54,6 @@ export function createInitialAppData(): AppData {
         dob: '2013-08-23',
         photoDataUrl: STARTER_AVATARS.zoe,
         accentColor: '#0D9488',
-        passwordHash: hashPassword('2222'),
       },
       {
         id: 'child-daniel',
@@ -64,7 +62,6 @@ export function createInitialAppData(): AppData {
         dob: '2015-09-18',
         photoDataUrl: STARTER_AVATARS.daniel,
         accentColor: '#EA580C',
-        passwordHash: hashPassword('3333'),
       },
     ],
     chores: [
