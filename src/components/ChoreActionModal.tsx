@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { X, ShieldCheck, UserCheck, Eye, EyeOff, SkipForward, AlertCircle } from 'lucide-react';
 import { ChoreTask, FamilyMember } from '../types';
 import { verifyPassword } from '../utils/crypto';
@@ -19,11 +19,6 @@ interface ChoreActionModalProps {
   ) => void;
   onParentRejectClaim: (choreId: string) => void;
   onParentSkipTurn: (choreId: string, parentId: string) => void;
-}
-
-interface ViewportBox {
-  top: number;
-  height: number;
 }
 
 export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
@@ -69,35 +64,6 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
   const [note, setNote] = useState(chore.pendingClaim?.note ?? '');
   const [error, setError] = useState<string | null>(null);
   const [confirmClearClaim, setConfirmClearClaim] = useState(false);
-
-  // Track visualViewport so iPad/mobile soft keyboards never obscure the action footer
-  const [viewportBox, setViewportBox] = useState<ViewportBox | null>(() => {
-    if (typeof window === 'undefined' || !window.visualViewport) return null;
-    return {
-      top: window.visualViewport.offsetTop,
-      height: window.visualViewport.height,
-    };
-  });
-
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-
-    const syncViewport = () => {
-      setViewportBox({
-        top: vv.offsetTop,
-        height: vv.height,
-      });
-    };
-
-    syncViewport();
-    vv.addEventListener('resize', syncViewport);
-    vv.addEventListener('scroll', syncViewport);
-    return () => {
-      vv.removeEventListener('resize', syncViewport);
-      vv.removeEventListener('scroll', syncViewport);
-    };
-  }, []);
 
   const selectedChild = children.find((c) => c.id === selectedChildId) ?? currentChild;
   const selectedParent = parents.find((p) => p.id === selectedParentId) ?? parents[0];
@@ -164,95 +130,78 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
     onParentRejectClaim(chore.id);
   };
 
-  const handleFieldFocus = (e: React.FocusEvent<HTMLInputElement>) => {
-    const target = e.currentTarget;
-    window.setTimeout(() => {
-      target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }, 150);
-  };
-
-  const overlayStyle: React.CSSProperties | undefined = viewportBox
-    ? {
-        top: `${viewportBox.top}px`,
-        height: `${viewportBox.height}px`,
-      }
-    : undefined;
-
   return (
     <div
-      style={overlayStyle}
-      className="fixed left-0 right-0 top-0 bottom-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="chore-modal-title"
     >
-      <div className="w-full sm:max-w-lg max-h-full rounded-t-3xl sm:rounded-3xl bg-white border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
-        <div className="w-10 h-1.5 bg-slate-300 rounded-full mx-auto mt-2.5 sm:hidden shrink-0" />
-
-        {/* Pinned Header */}
-        <div className="flex items-center justify-between gap-4 px-5 sm:px-6 pt-4 pb-3 border-b border-slate-100 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div
-              className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl ${colorTheme.bgSoft} border ${colorTheme.border} ${colorTheme.text} flex items-center justify-center shrink-0`}
-            >
-              <ChoreIcon icon={chore.icon} className="w-5 h-5 sm:w-6 sm:h-6" />
+      <div className="flex min-h-full items-start justify-center p-3 pt-4 sm:p-6 sm:pt-8">
+        <div className="w-full sm:max-w-lg rounded-3xl bg-white border border-slate-200 shadow-2xl">
+          {/* Header */}
+          <div className="flex items-center justify-between gap-4 px-5 sm:px-6 pt-4 pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className={`w-10 h-10 rounded-2xl ${colorTheme.bgSoft} border ${colorTheme.border} ${colorTheme.text} flex items-center justify-center shrink-0`}
+              >
+                <ChoreIcon icon={chore.icon} className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h2 id="chore-modal-title" className="text-base sm:text-lg font-bold text-slate-900 truncate">
+                  {chore.title}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {currentChild ? `Current turn: ${currentChild.name}` : 'Rotation ready'}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h2 id="chore-modal-title" className="text-base sm:text-lg font-bold text-slate-900 truncate">
-                {chore.title}
-              </h2>
-              <p className="text-xs text-slate-500">
-                {currentChild ? `Current turn: ${currentChild.name}` : 'Rotation ready'}
-              </p>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close dialog"
+              className="min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Mode Switcher */}
+          <div className="px-5 sm:px-6 pt-3">
+            <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
+              <button
+                type="button"
+                onClick={() => handleModeSwitch('child')}
+                className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-sm font-semibold transition-colors min-h-[40px] whitespace-nowrap ${
+                  mode === 'child'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <UserCheck className="w-4 h-4 shrink-0" />
+                Mark Done (Child)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleModeSwitch('parent')}
+                className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-sm font-semibold transition-colors min-h-[40px] whitespace-nowrap ${
+                  mode === 'parent'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                Parent Sign-Off
+              </button>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close dialog"
-            className="min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Mode Switcher */}
-        <div className="px-5 sm:px-6 pt-3 shrink-0">
-          <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
-            <button
-              type="button"
-              onClick={() => handleModeSwitch('child')}
-              className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-sm font-semibold transition-colors min-h-[42px] whitespace-nowrap ${
-                mode === 'child'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <UserCheck className="w-4 h-4 shrink-0" />
-              Mark Done (Child)
-            </button>
-            <button
-              type="button"
-              onClick={() => handleModeSwitch('parent')}
-              className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-sm font-semibold transition-colors min-h-[42px] whitespace-nowrap ${
-                mode === 'parent'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              Parent Sign-Off
-            </button>
-          </div>
-        </div>
-
-        {/* Form with Scrollable Middle & Sticky Bottom Action Footer */}
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
-          <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
+          {/* Form: Top-anchored and compact so Password + Verify button sit above iPad keyboard */}
+          <form onSubmit={handleSubmit} className="px-5 sm:px-6 py-4 space-y-3.5">
             <div>
-              <label className="block text-sm font-semibold text-slate-800 mb-2">
-                {mode === 'child' ? 'Who finished this chore?' : 'Which child completed this?'}
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                {mode === 'child' ? 'Who finished this chore?' : 'Completed by'}
               </label>
               <div className="grid grid-cols-3 gap-2">
                 {(participants.length > 0 ? participants : children).map((child) => {
@@ -266,19 +215,21 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
                         setSelectedChildId(child.id);
                         setError(null);
                       }}
-                      className={`flex flex-col items-center gap-1 p-2 rounded-2xl border text-center transition-all min-h-[44px] ${
+                      className={`flex items-center gap-2 p-2 rounded-xl border text-left transition-all min-h-[44px] ${
                         isSelected
                           ? 'border-blue-600 bg-blue-50/70 ring-2 ring-blue-600/20'
                           : 'border-slate-200 bg-white hover:bg-slate-50'
                       }`}
                     >
-                      <MemberAvatar member={child} sizeClass="w-10 h-10" ring={isSelected} />
-                      <span className="text-sm font-semibold text-slate-900 truncate max-w-full">
-                        {child.name}
-                      </span>
-                      <span className="text-[11px] text-slate-500">
-                        {isTheirTurn ? 'Up now' : 'In queue'}
-                      </span>
+                      <MemberAvatar member={child} sizeClass="w-8 h-8" textSizeClass="text-xs" ring={isSelected} />
+                      <div className="min-w-0">
+                        <span className="block text-sm font-semibold text-slate-900 truncate">
+                          {child.name}
+                        </span>
+                        <span className="block text-[11px] text-slate-500 leading-tight">
+                          {isTheirTurn ? 'Up now' : 'Queue'}
+                        </span>
+                      </div>
                     </button>
                   );
                 })}
@@ -287,40 +238,38 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
 
             {mode === 'parent' && (
               <>
-                <div>
-                  <label className="block text-sm font-semibold text-slate-800 mb-2">
-                    Signing off as Parent
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {parents.map((parent) => {
-                      const isSelected = parent.id === selectedParentId;
-                      return (
-                        <button
-                          key={parent.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedParentId(parent.id);
-                            setError(null);
-                            setConfirmClearClaim(false);
-                          }}
-                          className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all min-h-[42px] ${
-                            isSelected
-                              ? 'border-blue-600 bg-blue-50/70 text-blue-950 ring-2 ring-blue-600/20'
-                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                          }`}
-                        >
-                          <MemberAvatar member={parent} sizeClass="w-7 h-7" textSizeClass="text-xs" />
-                          <span className="text-sm font-semibold">{parent.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-slate-700 mr-1">
+                    Parent:
+                  </span>
+                  {parents.map((parent) => {
+                    const isSelected = parent.id === selectedParentId;
+                    return (
+                      <button
+                        key={parent.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedParentId(parent.id);
+                          setError(null);
+                          setConfirmClearClaim(false);
+                        }}
+                        className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all min-h-[40px] ${
+                          isSelected
+                            ? 'border-blue-600 bg-blue-50/70 text-blue-950 ring-2 ring-blue-600/20'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <MemberAvatar member={parent} sizeClass="w-6 h-6" textSizeClass="text-[10px]" />
+                        <span className="text-sm font-semibold">{parent.name}</span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <div>
                   <label
                     htmlFor="chore-verify-password"
-                    className="block text-sm font-semibold text-slate-800 mb-1.5"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
                   >
                     {selectedParent?.name ?? 'Parent'}&apos;s Password
                   </label>
@@ -329,7 +278,7 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
                       id="chore-verify-password"
                       type={showPassword ? 'text' : 'password'}
                       value={password}
-                      onFocus={handleFieldFocus}
+                      enterKeyHint="done"
                       onChange={(e) => {
                         setPassword(e.target.value);
                         setError(null);
@@ -348,33 +297,9 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Records digital signature at {new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
-                  </p>
                 </div>
               </>
             )}
-
-            <div>
-              <label htmlFor="chore-note" className="block text-sm font-semibold text-slate-800 mb-1.5">
-                Note (Optional)
-              </label>
-              <input
-                id="chore-note"
-                type="text"
-                value={note}
-                onFocus={handleFieldFocus}
-                onChange={(e) => setNote(e.target.value)}
-                maxLength={80}
-                placeholder="e.g. Swapped with Zoe for tonight"
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-              />
-              {mode === 'child' && (
-                <p className="mt-1.5 text-xs text-slate-500">
-                  No password needed — alerts a parent to verify and advance the turn.
-                </p>
-              )}
-            </div>
 
             {error && (
               <div
@@ -385,6 +310,41 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
                 <span>{error}</span>
               </div>
             )}
+
+            {/* Primary CTA positioned immediately below Password so it stays above iPad keyboard */}
+            <button
+              type="submit"
+              className={`w-full rounded-xl py-3.5 px-4 text-base font-semibold text-white transition-all active:scale-[0.99] min-h-[48px] ${
+                mode === 'parent'
+                  ? 'bg-emerald-600 hover:bg-emerald-700'
+                  : 'bg-blue-600 hover:bg-blue-700'
+              }`}
+            >
+              {mode === 'parent'
+                ? 'Verify & Advance Turn'
+                : `Submit as ${selectedChild?.name ?? 'Child'} for Sign-Off`}
+            </button>
+
+            <div>
+              <label htmlFor="chore-note" className="block text-xs font-semibold text-slate-700 mb-1">
+                Note (Optional)
+              </label>
+              <input
+                id="chore-note"
+                type="text"
+                value={note}
+                enterKeyHint="done"
+                onChange={(e) => setNote(e.target.value)}
+                maxLength={80}
+                placeholder="e.g. Swapped with Zoe for tonight"
+                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                {mode === 'child'
+                  ? 'No password needed — alerts a parent to verify and advance the turn.'
+                  : `Records digital signature at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`}
+              </p>
+            </div>
 
             {mode === 'parent' && (
               <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
@@ -413,24 +373,8 @@ export const ChoreActionModal: React.FC<ChoreActionModalProps> = ({
                 )}
               </div>
             )}
-          </div>
-
-          {/* Sticky Bottom Action Bar — always visible above iPad/mobile keyboard */}
-          <div className="shrink-0 px-5 sm:px-6 py-3.5 pb-safe border-t border-slate-100 bg-white">
-            <button
-              type="submit"
-              className={`w-full rounded-xl py-3.5 px-4 text-base font-semibold text-white transition-all active:scale-[0.99] min-h-[48px] ${
-                mode === 'parent'
-                  ? 'bg-emerald-600 hover:bg-emerald-700'
-                  : 'bg-blue-600 hover:bg-blue-700'
-              }`}
-            >
-              {mode === 'parent'
-                ? 'Verify & Advance Turn'
-                : `Submit as ${selectedChild?.name ?? 'Child'} for Sign-Off`}
-            </button>
-          </div>
-        </form>
+          </form>
+        </div>
       </div>
     </div>
   );

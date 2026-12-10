@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { X, Eye, EyeOff, AlertCircle, Lock } from 'lucide-react';
 import { FamilyMember } from '../types';
 import { verifyPassword } from '../utils/crypto';
@@ -10,11 +10,6 @@ interface ParentLoginModalProps {
   onClose: () => void;
 }
 
-interface ViewportBox {
-  top: number;
-  height: number;
-}
-
 export const ParentLoginModal: React.FC<ParentLoginModalProps> = ({
   parents,
   onUnlock,
@@ -24,34 +19,6 @@ export const ParentLoginModal: React.FC<ParentLoginModalProps> = ({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const [viewportBox, setViewportBox] = useState<ViewportBox | null>(() => {
-    if (typeof window === 'undefined' || !window.visualViewport) return null;
-    return {
-      top: window.visualViewport.offsetTop,
-      height: window.visualViewport.height,
-    };
-  });
-
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-
-    const syncViewport = () => {
-      setViewportBox({
-        top: vv.offsetTop,
-        height: vv.height,
-      });
-    };
-
-    syncViewport();
-    vv.addEventListener('resize', syncViewport);
-    vv.addEventListener('scroll', syncViewport);
-    return () => {
-      vv.removeEventListener('resize', syncViewport);
-      vv.removeEventListener('scroll', syncViewport);
-    };
-  }, []);
 
   const selectedParent = parents.find((p) => p.id === selectedId) ?? parents[0];
 
@@ -65,50 +32,40 @@ export const ParentLoginModal: React.FC<ParentLoginModalProps> = ({
     onUnlock(selectedParent);
   };
 
-  const overlayStyle: React.CSSProperties | undefined = viewportBox
-    ? {
-        top: `${viewportBox.top}px`,
-        height: `${viewportBox.height}px`,
-      }
-    : undefined;
-
   return (
     <div
-      style={overlayStyle}
-      className="fixed left-0 right-0 top-0 bottom-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="parent-login-modal-title"
     >
-      <div className="w-full sm:max-w-md max-h-full rounded-t-3xl sm:rounded-3xl bg-white border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
-        <div className="w-10 h-1.5 bg-slate-300 rounded-full mx-auto mt-2.5 sm:hidden shrink-0" />
-
-        <div className="flex items-center justify-between gap-3 px-6 pt-4 pb-3 border-b border-slate-100 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
-              <Lock className="w-4 h-4" />
+      <div className="flex min-h-full items-start justify-center p-3 pt-4 sm:p-6 sm:pt-10">
+        <div className="w-full sm:max-w-md rounded-3xl bg-white border border-slate-200 shadow-2xl">
+          <div className="flex items-center justify-between gap-3 px-6 pt-4 pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+                <Lock className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 id="parent-login-modal-title" className="text-lg font-bold text-slate-900">
+                  Parent Admin Login
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Unlock editor rights to manage chores &amp; family
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 id="parent-login-modal-title" className="text-lg font-bold text-slate-900">
-                Parent Admin Login
-              </h2>
-              <p className="text-xs text-slate-500">
-                Unlock editor rights to manage chores &amp; family
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="min-h-[40px] min-w-[40px] -mr-1 flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="min-h-[40px] min-w-[40px] -mr-1 flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
-          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
+          <form onSubmit={handleSubmit} className="px-6 py-4 space-y-4">
             <div>
               <label className="block text-sm font-semibold text-slate-800 mb-2">
                 Select Parent
@@ -151,17 +108,13 @@ export const ParentLoginModal: React.FC<ParentLoginModalProps> = ({
                   id="parent-modal-password"
                   type={showPassword ? 'text' : 'password'}
                   value={password}
-                  onFocus={(e) => {
-                    const target = e.currentTarget;
-                    window.setTimeout(() => {
-                      target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-                    }, 150);
-                  }}
+                  enterKeyHint="done"
                   onChange={(e) => {
                     setPassword(e.target.value);
                     setError(null);
                   }}
                   placeholder="Enter parent password"
+                  autoComplete="off"
                   className="w-full rounded-xl border border-slate-300 px-4 py-2.5 pr-12 text-base text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                 />
                 <button
@@ -181,17 +134,15 @@ export const ParentLoginModal: React.FC<ParentLoginModalProps> = ({
                 <span>{error}</span>
               </div>
             )}
-          </div>
 
-          <div className="shrink-0 px-6 py-3.5 pb-safe border-t border-slate-100 bg-white">
             <button
               type="submit"
               className="w-full rounded-xl bg-slate-900 py-3.5 text-sm font-semibold text-white hover:bg-slate-800 min-h-[48px]"
             >
               Log In as {selectedParent?.name ?? 'Parent'}
             </button>
-          </div>
-        </form>
+          </form>
+        </div>
       </div>
     </div>
   );

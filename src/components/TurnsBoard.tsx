@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Clock, ArrowRight, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, Clock, ShieldAlert } from 'lucide-react';
 import { AppData, ChoreTask, FamilyMember } from '../types';
 import { formatExactDateTime } from '../utils/storage';
 import { ChoreIcon, MemberAvatar, getChoreColorTheme } from './ChoreIcon';
@@ -219,7 +219,7 @@ export const TurnsBoard: React.FC<TurnsBoardProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex flex-col sm:flex-row gap-2.5">
+                    <div className="space-y-2">
                       {hasPending ? (
                         <button
                           type="button"
@@ -237,19 +237,21 @@ export const TurnsBoard: React.FC<TurnsBoardProps> = ({
                             type="button"
                             onClick={() => onOpenChoreModal(chore, 'child')}
                             disabled={!currentChild}
-                            className="flex-1 rounded-xl bg-slate-100 px-4 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-200/80 active:scale-[0.99] transition-all flex items-center justify-center gap-2 min-h-[48px] disabled:opacity-50"
+                            className={`w-full rounded-xl px-4 py-3 text-sm font-semibold active:scale-[0.99] transition-all flex items-center justify-center gap-2 min-h-[48px] disabled:opacity-50 ${colorTheme.button}`}
                           >
+                            <CheckCircle2 className="w-4 h-4 shrink-0" />
                             <span>Mark Done</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => onOpenChoreModal(chore, 'parent')}
-                            disabled={!currentChild}
-                            className={`flex-1 rounded-xl px-4 py-3 text-sm font-semibold active:scale-[0.99] transition-all flex items-center justify-center gap-2 min-h-[48px] disabled:opacity-50 ${colorTheme.button}`}
-                          >
-                            <span>Parent Sign-Off</span>
-                            <ArrowRight className="w-4 h-4 shrink-0" />
-                          </button>
+                          <div className="text-center">
+                            <button
+                              type="button"
+                              onClick={() => onOpenChoreModal(chore, 'parent')}
+                              disabled={!currentChild}
+                              className="text-xs font-medium text-slate-500 hover:text-slate-800 underline-offset-2 hover:underline py-1 px-2 disabled:opacity-50"
+                            >
+                              Parent? Sign off directly
+                            </button>
+                          </div>
                         </>
                       )}
                     </div>
